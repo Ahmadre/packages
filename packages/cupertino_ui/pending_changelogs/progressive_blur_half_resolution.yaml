@@ -1,0 +1,6 @@
+changelog: |
+  - Fixes sharp content showing through `ProgressiveBlur` in transparent layers, such as a modal sheet that clips with `Clip.antiAliasWithSaveLayer`.
+  - Fixes lines of sharp content at the edge of `ProgressiveBlur` where it meets the edge of the backdrop.
+  - Reduces the GPU cost of `ProgressiveBlur` by blurring its strong part at half resolution and leaving the backdrop far outside the strip as it is.
+  - Updates minimum supported SDK version to Flutter 3.50/Dart 3.14.
+version: patch
