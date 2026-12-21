@@ -11,6 +11,7 @@
 //     longer show a grid.
 //   - The strong part of a strip can run on a half-resolution copy of the
 //     backdrop, and the sharp end in a single pass over both axes.
+//   - The backdrop far outside the strip is left as it is.
 //
 // A gaussian blur whose radius follows a gradient, for
 // _RenderProgressiveBlur.paint in progressive_blur.dart:
@@ -47,6 +48,7 @@ uniform float uSigmaLoss;    // 12     variance the resampling already adds, tex
 uniform float uTexelsPerPx;  // 13     1, or 0.5 on the half-resolution copy
 uniform vec2 uPassEndPx;     // 14,15  size of the pass, texels
 uniform float uPairTaps;     // 16     1: a wide blur reads two texels per tap (needs linear filtering)
+uniform float uSkipOutside;  // 17     1: leave the backdrop far outside the region as it is
 uniform sampler2D uTexture;  //        input (backdrop for pass 1, pass-1 out for pass 2)
 
 out vec4 fragColor;
@@ -77,6 +79,11 @@ const float kPassPadPx = 1.0;
 // blurred at once: enough for three sigma of the largest sigma that is drawn
 // this way (see _kHalfResolutionSigmaPx in progressive_blur.dart).
 const int kMaxPairs = 7;
+
+// How far outside the region, in texels, the blur is still computed. Scaling
+// the half-resolution result back up blends the texel next to the edge into
+// the last pixels inside it.
+const float kOutsideMarginPx = 4.0;
 
 // Where pixel (0, 0) of the pass sits in the texture. The vertical pass has
 // the border above in front of it. And when the backdrop layer is clipped, the
@@ -198,6 +205,18 @@ void main() {
   else if (uDirection < 2.5) g = rn.x;        // strong LEFT
   else                       g = 1.0 - rn.x;  // strong RIGHT
   float sigma = uMaxSigma * pow(max(1.0 - g, 1e-5), uFalloff);
+  // The engine runs every pass over the whole backdrop, and past the strong
+  // edge and the lateral ones the clamped gradient above blurs all of it at
+  // full strength. Nothing out there is shown. Only the texels next to the
+  // region are still blurred, and in the horizontal pass the rows above and
+  // below it that the vertical pass reads.
+  if (uSkipOutside > 0.5) {
+    vec2 beyond = max(uRegionOriginPx - fragPx, fragPx - uRegionOriginPx - uRegionSizePx);
+    float readAcross = uAxis < 0.5 ? 3.0 * uMaxSigma + kMaxStride + 2.0 : 0.0;
+    if (beyond.x > kOutsideMarginPx || beyond.y > readAcross + kOutsideMarginPx) {
+      sigma = 0.0;
+    }
+  }
 
   // The centre tap is read before the sigma branch so that both paths share it
   // and main() has a single exit: early returns next to texture samplers can

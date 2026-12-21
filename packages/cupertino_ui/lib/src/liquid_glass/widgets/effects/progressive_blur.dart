@@ -140,6 +140,12 @@ class ProgressiveBlur extends StatefulWidget {
   @visibleForTesting
   static bool debugEveryTexel = false;
 
+  /// Whether the passes leave the backdrop far outside the strip as it is.
+  ///
+  /// Tests turn this off to check that doing so changes no pixel.
+  @visibleForTesting
+  static bool debugSkipOutside = true;
+
   // ── Shader program: compiled once, process-wide ───────────────────────────
   static ui.FragmentProgram? _program;
   static Future<ui.FragmentProgram>? _loading;
@@ -611,6 +617,7 @@ class _RenderProgressiveBlur extends RenderProxyBox {
           contentMaxPx: contentMaxPx,
           passEndPx: passEndPx,
           pairTaps: true,
+          skipOutside: true,
         );
       }
       // Halve the backdrop, blur it, and bring the result back to size. The
@@ -642,10 +649,22 @@ class _RenderProgressiveBlur extends RenderProxyBox {
       );
       // Blurs both axes at once, straight into the layer, so it reads nothing
       // beyond itself.
-      _configure(s.edge, 2, origin, pairTaps: true);
+      _configure(s.edge, 2, origin, pairTaps: true, skipOutside: true);
     } else {
-      _configure(s.horizontal, 0, origin, pairTaps: ProgressiveBlur.debugEveryTexel);
-      _configure(s.vertical, 1, origin, pairTaps: ProgressiveBlur.debugEveryTexel);
+      _configure(
+        s.horizontal,
+        0,
+        origin,
+        pairTaps: ProgressiveBlur.debugEveryTexel,
+        skipOutside: exact,
+      );
+      _configure(
+        s.vertical,
+        1,
+        origin,
+        pairTaps: ProgressiveBlur.debugEveryTexel,
+        skipOutside: exact,
+      );
       filter = _passes(s.horizontal, s.vertical);
     }
     _configure(s.fallbackHorizontal, 0, origin, pairTaps: ProgressiveBlur.debugEveryTexel);
@@ -715,6 +734,7 @@ class _RenderProgressiveBlur extends RenderProxyBox {
     Offset contentMaxPx = const Offset(_kUnboundedPx, _kUnboundedPx),
     Offset passEndPx = const Offset(_kUnboundedPx, _kUnboundedPx),
     bool pairTaps = false,
+    bool skipOutside = false,
   }) {
     final List<double> region = progressiveBlurUniforms(
       origin: origin,
@@ -738,7 +758,10 @@ class _RenderProgressiveBlur extends RenderProxyBox {
       ..setFloat(13, scale)
       ..setFloat(14, passEndPx.dx * scale)
       ..setFloat(15, passEndPx.dy * scale)
-      ..setFloat(16, pairTaps ? 1 : 0);
+      ..setFloat(16, pairTaps ? 1 : 0)
+      // The region is only known in pixels of the pass while the strip sits
+      // exactly where it was painted. The fallback blurs the whole backdrop.
+      ..setFloat(17, skipOutside && ProgressiveBlur.debugSkipOutside ? 1 : 0);
   }
 
   /// Where [layer] sits in the finished layer tree, for a strip painted at
