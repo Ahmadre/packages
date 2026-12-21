@@ -715,6 +715,12 @@ class _RenderProgressiveBlur extends RenderProxyBox {
     );
   }
 
+  // The edge part only blurs the backdrop. The child is painted once, in the
+  // strong part, and nothing of it is lost here: [ProgressiveBlur] has no
+  // `child` of its own, and the child of this render object is the
+  // `SizedBox.expand()` from its build method, which paints nothing. Painting
+  // the child in both parts would add its layers to the tree twice. Should
+  // [ProgressiveBlur] ever take a child, paint it once, on top of both parts.
   static void _paintNothing(PaintingContext context, Offset offset) {}
 
   /// The two single-axis passes: horizontal (inner) then vertical (outer), a
