@@ -17,9 +17,11 @@ import 'package:flutter_test/flutter_test.dart';
 /// widget takes its uniform-blur fallback; with `--enable-impeller` it takes the
 /// shader path. `setUpAll` preloads the shader, so that holds for every widget
 /// test regardless of order (on the default backend preload does nothing). Both
-/// paths composite a single [BackdropFilterLayer], so most tests assert on
-/// layers: a backdrop filter when blurring, none at `maxSigma <= 0`, no special
-/// ancestor required, and an idempotent, non-throwing [ProgressiveBlur.preload].
+/// paths composite one blur, so most tests assert on layers: a backdrop filter
+/// when blurring, none at `maxSigma <= 0`, no special ancestor required, and an
+/// idempotent, non-throwing [ProgressiveBlur.preload]. A strip whose strong part
+/// runs at half resolution is one blur in two [BackdropFilterLayer]s that share
+/// a [BackdropKey], so the tests count blurs, not layers.
 /// The "rendering path" group checks which path ran, and each of its tests runs
 /// on only one kind of backend.
 ///
@@ -27,7 +29,12 @@ import 'package:flutter_test/flutter_test.dart';
 /// which is where the region rectangle is decided — see the group at the
 /// bottom.
 void main() {
-  int backdropLayers(WidgetTester tester) => tester.layers.whereType<BackdropFilterLayer>().length;
+  // Layers that share a backdrop key blur the same backdrop and count once.
+  int backdropLayers(WidgetTester tester) {
+    final Iterable<BackdropFilterLayer> layers = tester.layers.whereType<BackdropFilterLayer>();
+    return layers.where((layer) => layer.backdropKey == null).length +
+        layers.map((layer) => layer.backdropKey).nonNulls.toSet().length;
+  }
 
   setUpAll(ProgressiveBlur.preload);
 
@@ -157,11 +164,11 @@ void main() {
         // The shader path paints its own backdrop layer, not a BackdropFilter
         // widget, and composes a horizontal and a vertical shader pass.
         expect(find.byType(BackdropFilter), findsNothing);
-        final List<BackdropFilterLayer> layers = tester.layers
-            .whereType<BackdropFilterLayer>()
-            .toList();
-        expect(layers, hasLength(1));
-        expect(layers.single.filter.toString(), contains('ImageFilter.compose'));
+        expect(backdropLayers(tester), 1);
+        expect(
+          tester.layers.whereType<BackdropFilterLayer>().first.filter.toString(),
+          contains('ImageFilter.compose'),
+        );
       },
       // TODO(pjkammer): Ensure this runs in CI once --enable-impeller is enabled.
       // See https://github.com/flutter/flutter/issues/197718.
@@ -172,7 +179,8 @@ void main() {
       'gives the layer a new filter when maxSigma, falloff or direction change',
       (tester) async {
         await tester.runAsync(ProgressiveBlur.preload);
-        BackdropFilterLayer layer() => tester.layers.whereType<BackdropFilterLayer>().single;
+        // The layer of the strip, or of its strong part.
+        BackdropFilterLayer layer() => tester.layers.whereType<BackdropFilterLayer>().first;
 
         await tester.pumpWidget(host(const ProgressiveBlur(maxSigma: 20)));
         await tester.pump();

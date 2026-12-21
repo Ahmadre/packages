@@ -45,11 +45,13 @@ void main() {
       await tester.pump();
 
       expect(find.byType(BackdropFilter), findsNothing);
+      // The strong part of the strip runs at half resolution, so the blur is
+      // two layers that share one backdrop.
       final List<BackdropFilterLayer> layers = tester.layers
           .whereType<BackdropFilterLayer>()
           .toList();
-      expect(layers, hasLength(1));
-      expect(layers.single.filter.toString(), contains('ImageFilter.compose'));
+      expect(layers.map((layer) => layer.backdropKey).toSet(), hasLength(1));
+      expect(layers.first.filter.toString(), contains('ImageFilter.compose'));
     },
     // TODO(pjkammer): Ensure this runs in CI once --enable-impeller is enabled.
     // See https://github.com/flutter/flutter/issues/197718.
